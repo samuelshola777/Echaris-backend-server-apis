@@ -214,27 +214,7 @@ public class CustomerController {
         );
     }
 
-    @GetMapping("/private/admin")
-    public ResponseEntity<ApiResponse<PaginatedData>> getCustomers(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(
-                    name = "searchParam",
-                    required = false
-            ) String searchParam
-    ) {
-        return ResponseEntity.ok(
-                new ApiResponse<>(
-                        true,
-                        "Customers retrieved successfully",
-                        customerService.getCustomers(
-                                page,
-                                size,
-                                searchParam
-                        )
-                )
-        );
-    }
+
 
     @GetMapping("/private/admin/{customerId}")
     public ResponseEntity<ApiResponse<CustomerResponse>> getCustomerById(
@@ -290,27 +270,32 @@ public class CustomerController {
         );
     }
 
+    @GetMapping("/private/admin")
+    public ResponseEntity<ApiResponse<PaginatedData>> getCustomers(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "30") int size,
+            @RequestParam(name = "searchParam", required = false) String searchParam
+    ) {
+        return ResponseEntity.ok(
+                new ApiResponse<>(
+                        true,
+                        "Customers retrieved successfully",
+                        customerService.getCustomers(page, size, searchParam)
+                )
+        );
+    }
+
     @PostMapping("/private/admin/filter")
     public ResponseEntity<ApiResponse<PaginatedData>> filterCustomers(
-            @RequestParam(
-                    name = "page",
-                    defaultValue = "1"
-            ) int page,
-            @RequestParam(
-                    name = "size",
-                    defaultValue = "10"
-            ) int size,
+            @RequestParam(name = "page", defaultValue = "1") int page,
+            @RequestParam(name = "size", defaultValue = "30") int size,
             @Valid @ModelAttribute CustomerFilterRequest filter
     ) {
         return ResponseEntity.ok(
                 new ApiResponse<>(
                         true,
                         "Customers filtered successfully",
-                        customerService.filterCustomers(
-                                page,
-                                size,
-                                filter
-                        )
+                        customerService.filterCustomers(page, size, filter)
                 )
         );
     }

@@ -1437,26 +1437,28 @@ public class CustomerService {
         return executeCustomerPagination(page, size, criteria);
     }
 
+
     private PaginatedData executeCustomerPagination(
             int page,
             int size,
             Criteria criteria
     ) {
-        Query query = new Query(criteria).with(
-                PageRequest.of(
-                        page - 1,
-                        size,
-                        Sort.by(
-                                Sort.Order.desc("createdAt"),
-                                Sort.Order.asc("id")
-                        )
-                )
-        );
+        if (size < 1) {
+            throw new InvalidInputException("Page size must be at least 1");
+        }
 
-        long total = mongoTemplate.count(query, Customer.class);
+        long total = mongoTemplate.count(new Query(criteria), Customer.class);
+        long offset = (page - 1L) * size;
 
-        List<Customer> customers =
-                mongoTemplate.find(query, Customer.class);
+        Query pageQuery = new Query(criteria)
+                .with(Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.asc("id")
+                ))
+                .skip(offset)
+                .limit(size);
+
+        List<Customer> customers = mongoTemplate.find(pageQuery, Customer.class);
 
         List<String> userIds = customers.stream()
                 .map(Customer::getUserId)
@@ -1471,12 +1473,7 @@ public class CustomerService {
                         user.getUserType() == UserType.CUSTOMER
                                 && !user.isDeleted()
                 )
-                .collect(
-                        Collectors.toMap(
-                                User::getId,
-                                Function.identity()
-                        )
-                );
+                .collect(Collectors.toMap(User::getId, Function.identity()));
 
         List<CustomerResponse> responses = customers.stream()
                 .map(customer -> {
@@ -1487,7 +1484,6 @@ public class CustomerService {
                                 "Data inconsistency: Customer account not found for customer ID: {}",
                                 customer.getId()
                         );
-
                         throw new ResourceNotFoundException(
                                 "Customer account not found"
                         );
@@ -1497,13 +1493,9 @@ public class CustomerService {
                 })
                 .toList();
 
-        return utilsService.createPaginatedData(
-                responses,
-                page,
-                size,
-                total
-        );
+        return utilsService.createPaginatedData(responses, page, size, total);
     }
+
 
     public CustomerResponse getCustomerById(String customerId) {
         log.info("Fetching customer by ID: {}", customerId);
