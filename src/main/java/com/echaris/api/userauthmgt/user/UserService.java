@@ -333,26 +333,9 @@ public class UserService {
 			UserAuthRequest userAuthRequest,
 			UserType userType
 	) {
-		User user = userRepository
-				.findByEmailAddressIgnoreCaseAndUserTypeAndIsDeleted(
-						userAuthRequest.emailAddress(),
-						userType,
-						false
-				)
-				.orElseThrow(() ->
-						new InvalidInputException(
-								ApiResponseMessages.ERROR_USER_INVALID_EMAIL_OR_PASSWORD
-						)
-				);
-
-		if (!bCryptPasswordEncoder.matches(
-				userAuthRequest.password(),
-				user.getPassword()
-		)) {
-			throw new InvalidInputException(
-					ApiResponseMessages.ERROR_USER_INVALID_EMAIL_OR_PASSWORD
-			);
-		}
+		User user = verifyCredentials(
+				userAuthRequest.emailAddress(), userAuthRequest.password(), userType
+		);
 
 		if (!user.isActive()) {
 			throw new InvalidOperationException(
@@ -367,6 +350,31 @@ public class UserService {
 		}
 
 		return buildUserResponse(user);
+	}
+
+	public User verifyCredentials(String emailAddress, String password, UserType userType) {
+		User user = userRepository
+				.findByEmailAddressIgnoreCaseAndUserTypeAndIsDeleted(
+						emailAddress,
+						userType,
+						false
+				)
+				.orElseThrow(() ->
+						new InvalidInputException(
+								ApiResponseMessages.ERROR_USER_INVALID_EMAIL_OR_PASSWORD
+						)
+				);
+
+		if (!bCryptPasswordEncoder.matches(
+				password,
+				user.getPassword()
+		)) {
+			throw new InvalidInputException(
+					ApiResponseMessages.ERROR_USER_INVALID_EMAIL_OR_PASSWORD
+			);
+		}
+
+		return user;
 	}
 
 	public void resetPassword(

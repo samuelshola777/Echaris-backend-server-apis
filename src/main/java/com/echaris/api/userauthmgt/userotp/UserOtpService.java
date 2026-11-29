@@ -14,12 +14,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Random;
+import java.security.SecureRandom;
 
 @Service
 
 public class UserOtpService {
 
+    private static final SecureRandom OTP_RANDOM = new SecureRandom();
     private final UserOtpRepository userOtpRepository;
     private static final DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("d/M/yyyy HH:mm:ss");
     private static final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -71,7 +72,6 @@ public class UserOtpService {
         LocalDateTime expiresAt;
 
 
-        System.out.println(otp);
         switch(otpType){
             case ACCOUNT_ACTIVATION -> expiresAt = LocalDateTime.now().plusDays(30);
             case LOGIN -> expiresAt = LocalDateTime.now().plusMinutes(10);
@@ -146,7 +146,7 @@ public class UserOtpService {
     public void validateOtp(String otp, String userId, UserOtpType otpType, boolean destroyOtp){
 
         UserOtp existingUserOtp = userOtpRepository.findByUserIdAndUserOtpType(userId, otpType)
-                    .orElseThrow(()-> new ResourceNotFoundException("Invalid OTP"));
+                .orElseThrow(()-> new ResourceNotFoundException("Invalid OTP"));
 
         if(passwordEncoder.matches(otp, existingUserOtp.getOtp())){
             checkIfOtpIsValid(existingUserOtp);
@@ -165,8 +165,7 @@ public class UserOtpService {
         StringBuilder stringBuilder = new StringBuilder();
         String characters = "0123456789";
         while(stringBuilder.length()<length) {
-            Random random = new Random();
-            stringBuilder.append(characters.charAt(random.nextInt(characters.length())));
+            stringBuilder.append(characters.charAt(OTP_RANDOM.nextInt(characters.length())));
         }
         return stringBuilder.toString();
     }

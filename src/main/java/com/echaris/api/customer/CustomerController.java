@@ -6,6 +6,7 @@ import com.echaris.api.customer.response.CustomerAuthResponse;
 import com.echaris.api.customer.response.CustomerForgotPasswordResponse;
 import com.echaris.api.customer.response.CustomerKycResponse;
 import com.echaris.api.customer.response.CustomerOtpResponse;
+import com.echaris.api.customer.response.CustomerRegistrationResponse;
 import com.echaris.api.customer.response.CustomerResponse;
 import com.echaris.api.userauthmgt.user.request.PasswordChangeRequest;
 import com.echaris.api.utils.ApiResponse;
@@ -16,8 +17,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api/v1/customer")
 @RequiredArgsConstructor
@@ -26,19 +25,16 @@ public class CustomerController {
     private final CustomerService customerService;
 
     @PostMapping("/public/register")
-    public ResponseEntity<ApiResponse<Map<String, String>>> register(
+    public ResponseEntity<ApiResponse<CustomerRegistrationResponse>> register(
             @Valid @RequestBody CustomerCreateRequest request
     ) {
-        String referralCode = customerService.register(request);
+        CustomerRegistrationResponse registration = customerService.register(request);
+        HttpStatus status = registration.existingAccount() ? HttpStatus.OK : HttpStatus.CREATED;
+        String message = registration.existingAccount()
+                ? "Email already exists. Verify your email to continue. Check your inbox for a new code."
+                : "Customer account created. Check your email for the verification OTP";
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        new ApiResponse<>(
-                                true,
-                                "Customer account created. Check your email for the verification OTP",
-                                Map.of("referralCode", referralCode)
-                        )
-                );
+        return ResponseEntity.status(status).body(new ApiResponse<>(true, message, registration));
     }
 
     @PostMapping("/public/verify-otp")
@@ -73,13 +69,12 @@ public class CustomerController {
     public ResponseEntity<ApiResponse<CustomerAuthResponse>> login(
             @Valid @RequestBody CustomerLoginRequest request
     ) {
-        return ResponseEntity.ok(
-                new ApiResponse<>(
-                        true,
-                        "Customer login successful",
-                        customerService.login(request)
-                )
-        );
+        CustomerAuthResponse auth = customerService.login(request);
+        String message = auth.verificationRequired()
+                ? "Email verification required. Check your inbox for a new code."
+                : "Customer login successful";
+
+        return ResponseEntity.ok(new ApiResponse<>(true, message, auth));
     }
 
     @PostMapping("/public/forgot-password")

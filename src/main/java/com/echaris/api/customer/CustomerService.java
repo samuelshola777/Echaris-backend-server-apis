@@ -8,17 +8,16 @@ import com.echaris.api.customer.response.CustomerAuthResponse;
 import com.echaris.api.customer.response.CustomerForgotPasswordResponse;
 import com.echaris.api.customer.response.CustomerKycResponse;
 import com.echaris.api.customer.response.CustomerReferralResponse;
+import com.echaris.api.customer.response.CustomerRegistrationResponse;
 import com.echaris.api.customer.response.CustomerResponse;
 import com.echaris.api.userauthmgt.user.User;
 import com.echaris.api.userauthmgt.user.UserService;
 import com.echaris.api.userauthmgt.user.UserType;
 import com.echaris.api.userauthmgt.user.request.PasswordChangeRequest;
-import com.echaris.api.userauthmgt.user.request.UserAuthRequest;
 import com.echaris.api.userauthmgt.user.request.UserCreateRequest;
 import com.echaris.api.userauthmgt.user.request.UserResetPasswordRequest;
 import com.echaris.api.userauthmgt.user.request.UserVerifyOtpRequest;
 import com.echaris.api.userauthmgt.user.response.UserCreateResponse;
-import com.echaris.api.userauthmgt.user.response.UserResponse;
 import com.echaris.api.userauthmgt.userotp.UserOtpService;
 import com.echaris.api.userauthmgt.userotp.UserOtpType;
 import com.echaris.api.utils.PaginatedData;
@@ -47,6 +46,8 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.net.URI;
@@ -117,7 +118,7 @@ public class CustomerService {
     }
 
     @Transactional
-    public String register(CustomerCreateRequest request) {
+    public CustomerRegistrationResponse register(CustomerCreateRequest request) {
         if (request == null) {
             throw new InvalidInputException("Request body is required");
         }
@@ -131,6 +132,20 @@ public class CustomerService {
                 request.emailAddress()
         );
 
+        String email = normalizeEmail(request.emailAddress());
+        Optional<User> existingUser = userService.findByEmailAndUserType(email, UserType.CUSTOMER);
+
+        if (existingUser.isPresent() && !existingUser.get().isVerified()) {
+            User user = verifyCustomerCredentials(email, request.password());
+            if (!user.isVerified()) {
+                Customer customer = findCustomerByUserId(user.getId());
+                queueFreshVerificationEmail(user);
+                return new CustomerRegistrationResponse(
+                        CustomerResponse.from(customer, user), customer.getReferralCode(), true, true
+                );
+            }
+        }
+
         validatePassword(request.password());
         String referredByUserId = resolveReferrerUserId(request.referralCode());
 
@@ -138,9 +153,7 @@ public class CustomerService {
                 UserCreateRequest.builder()
                         .firstName(request.firstName())
                         .lastName(request.lastName())
-                        .emailAddress(
-                                normalizeEmail(request.emailAddress())
-                        )
+                        .emailAddress(email)
                         .password(request.password())
                         .userType(UserType.CUSTOMER)
                         .phoneNumber(request.phoneNumber())
@@ -162,24 +175,47 @@ public class CustomerService {
                 .acceptedConsent(request.acceptedConsent())
                 .build();
 
-        customerRepository.save(customer);
-
-        emailSenderService.sendAccountActivationEmail(
-                savedUser.getEmailAddress(),
-                savedUser.getId(),
-                buildFullName(savedUser),
-                requireText(
-                        createdUser.otp(),
-                        "Activation OTP could not be generated"
-                )
+        Customer savedCustomer = customerRepository.save(customer);
+        queueVerificationEmail(
+                savedUser,
+                requireText(createdUser.otp(), "Activation OTP could not be generated")
         );
 
-        log.info(
-                "Customer registration completed; email verification is required for email: {}",
-                savedUser.getEmailAddress()
+        return new CustomerRegistrationResponse(
+                CustomerResponse.from(savedCustomer, savedUser), savedCustomer.getReferralCode(), true, false
         );
+    }
 
-        return customer.getReferralCode();
+    private void queueFreshVerificationEmail(User user) {
+        String otp = userOtpService.generateOtpForUser(user.getId(), UserOtpType.ACCOUNT_ACTIVATION).get("otp");
+        queueVerificationEmail(user, requireText(otp, "Activation OTP could not be generated"));
+    }
+
+    private void queueVerificationEmail(User user, String otp) {
+        sendAfterCommit(() -> emailSenderService.sendAccountActivationEmail(
+                user.getEmailAddress(), user.getId(), buildFullName(user), otp
+        ));
+    }
+
+    private void sendAfterCommit(Runnable sendEmail) {
+        Runnable attemptDelivery = () -> {
+            try {
+                sendEmail.run();
+            } catch (RuntimeException exception) {
+                log.warn("Customer account email delivery failed: {}", exception.getClass().getSimpleName());
+            }
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    attemptDelivery.run();
+                }
+            });
+        } else {
+            attemptDelivery.run();
+        }
     }
 
     @Transactional
@@ -225,7 +261,9 @@ public class CustomerService {
 
         Customer savedCustomer = customerRepository.save(customer);
 
-        userService.sendAccountSetupCompletionEmail(savedUser.getId());
+        sendAfterCommit(() -> emailSenderService.sendAccountSetupCompletionEmail(
+                savedUser.getEmailAddress(), buildFullName(savedUser)
+        ));
 
         log.info(
                 "Customer account verified successfully for email: {}",
@@ -315,65 +353,17 @@ public class CustomerService {
             throw new InvalidInputException("Request body is required");
         }
 
-        UserResponse authenticatedUser;
+        User user = verifyCustomerCredentials(normalizeEmail(request.emailAddress()), request.password());
+        Customer customer = findCustomerByUserId(user.getId());
 
-        try {
-            authenticatedUser = userService.authenticateUser(
-                    new UserAuthRequest(
-                            normalizeEmail(request.emailAddress()),
-                            request.password(),
-                            null
-                    ),
-                    UserType.CUSTOMER
-            );
-
-        } catch (InvalidInputException exception) {
-            findCustomerUserByEmail(request.emailAddress());
-
-            log.info(
-                    "Login failed: Invalid credentials for email: {}",
-                    request.emailAddress()
-            );
-
-            throw new UnauthorizedException(
-                    "Invalid email address or password"
-            );
-
-        } catch (InvalidOperationException exception) {
-            User account = findCustomerUserByEmail(request.emailAddress());
-
-            if (!account.isVerified()) {
-                log.info(
-                        "Login failed: Account not verified for email: {}",
-                        request.emailAddress()
-                );
-
-                throw new InvalidOperationException(
-                        "Customer account has not been verified"
-                );
-            }
-
-            if (!account.isActive()) {
-                log.info(
-                        "Login failed: Account inactive for email: {}",
-                        request.emailAddress()
-                );
-
-                throw new UnauthorizedException(
-                        "Customer account is inactive"
-                );
-            }
-
-            log.info(
-                    "Login failed: Authentication operation failed for email: {}",
-                    request.emailAddress()
-            );
-
-            throw exception;
+        if (!user.isVerified()) {
+            queueFreshVerificationEmail(user);
+            return new CustomerAuthResponse(null, null, CustomerResponse.from(customer, user), true);
         }
 
-        User user = findCustomerUserById(authenticatedUser.userId());
-        Customer customer = findCustomerByUserId(user.getId());
+        if (!user.isActive()) {
+            throw new UnauthorizedException("Customer account is inactive");
+        }
 
         if (!customer.isActive()) {
             log.info(
@@ -429,8 +419,17 @@ public class CustomerService {
         return new CustomerAuthResponse(
                 accessToken,
                 refreshToken,
-                CustomerResponse.from(savedCustomer, savedUser)
+                CustomerResponse.from(savedCustomer, savedUser),
+                false
         );
+    }
+
+    private User verifyCustomerCredentials(String email, String password) {
+        try {
+            return userService.verifyCredentials(email, password, UserType.CUSTOMER);
+        } catch (InvalidInputException exception) {
+            throw new UnauthorizedException("Invalid email address or password");
+        }
     }
 
     public CustomerResponse getCurrentProfile() {
