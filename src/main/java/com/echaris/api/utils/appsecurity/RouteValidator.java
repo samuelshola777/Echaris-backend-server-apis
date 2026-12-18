@@ -23,7 +23,6 @@ public class RouteValidator {
                     Pattern.compile("^/api/v1/customer/public(?:/.*)?$"),
                     Pattern.compile("^/api/v1/admin/public(?:/.*)?$"),
                     Pattern.compile("^/api/v1/utilities/public(?:/.*)?$"),
-                    Pattern.compile("^/api/v1/system/public(?:/.*)?$"),
                     Pattern.compile("^/swagger-ui\\.html$"),
                     Pattern.compile("^/swagger-ui(?:/.*)?$"),
                     Pattern.compile("^/v3/api-docs(?:/.*)?$"),
@@ -35,12 +34,19 @@ public class RouteValidator {
             );
 
     public final Predicate<HttpServletRequest> isPublic =
-            request -> isPublicProductRead(request.getMethod(), request.getRequestURI())
+            request -> isPublicHealthRead(request)
+                    || isPublicProductRead(request.getMethod(), request.getRequestURI())
                     || openApiEndpoints.stream()
                     .anyMatch(pattern -> pattern.matcher(request.getRequestURI()).matches());
 
     public final Predicate<HttpServletRequest> isSecured =
             request -> !isPublic.test(request);
+
+    static boolean isPublicHealthRead(HttpServletRequest request) {
+        String method = request.getMethod();
+        return ("GET".equals(method) || "HEAD".equals(method))
+                && "/api/v1/system/public/health".equals(request.getRequestURI());
+    }
 
     static boolean isPublicProductRead(String method, String path) {
         return (("GET".equals(method) || "HEAD".equals(method))

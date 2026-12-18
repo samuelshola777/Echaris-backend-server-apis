@@ -57,6 +57,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth ->
                         auth.requestMatchers(HttpMethod.OPTIONS, "/**")
                                 .permitAll()
+                                .requestMatchers(RouteValidator::isPublicHealthRead)
+                                .permitAll()
                                 .requestMatchers(request -> RouteValidator.isPublicProductRead(
                                         request.getMethod(), request.getRequestURI()
                                 ))

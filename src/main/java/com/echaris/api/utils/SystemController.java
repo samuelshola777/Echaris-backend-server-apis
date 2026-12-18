@@ -1,5 +1,6 @@
 package com.echaris.api.utils;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,10 +15,12 @@ public class SystemController {
 
     @GetMapping("/public/health")
     public ResponseEntity<Map<String, Object>> health() {
-        return ResponseEntity.ok(Map.of(
-                "success", true,
-                "message", "Mandate Sport API is running",
-                "timestamp", LocalDateTime.now()
-        ));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(Map.of(
+                        "success", true,
+                        "message", "Echaris API is running",
+                        "timestamp", LocalDateTime.now()
+                ));
     }
 }
