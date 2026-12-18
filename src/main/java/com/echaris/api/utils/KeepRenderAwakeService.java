@@ -22,7 +22,7 @@ public class KeepRenderAwakeService {
 
     private final HttpRequest healthRequest;
 
-    public KeepRenderAwakeService(@Value("${ECHARIS_KEEP_ALIVE_URL:}") String healthUrl) {
+    public KeepRenderAwakeService(@Value("${ECHARIS_KEEP_ALIVE_URL:https://echaris-backend-server-apis.onrender.com/api/v1/system/public/health}") String healthUrl) {
         if (healthUrl.isBlank()) {
             healthRequest = null;
             return;
@@ -45,21 +45,30 @@ public class KeepRenderAwakeService {
     @Scheduled(initialDelay = 5_000, fixedRate = 13 * 60 * 1_000)
     public void pingRenderHealthEndpoint() {
         if (healthRequest == null) {
+            log.info("⏭️  Keep-alive ping skipped — no health URL configured");
             return;
         }
 
+        long start = System.currentTimeMillis();
+
         try {
             HttpResponse<Void> response = httpClient.send(healthRequest, HttpResponse.BodyHandlers.discarding());
+            long elapsed = System.currentTimeMillis() - start;
 
             if (response.statusCode() == 200) {
-                log.debug("Echaris keep-alive ping succeeded");
+                log.info("✅ Keep-alive ping SUCCEEDED ✔️  → HTTP {} in {} ms ⚡ [{}]",
+                        response.statusCode(), elapsed, healthRequest.uri());
             } else {
-                log.warn("Echaris keep-alive ping returned HTTP {}", response.statusCode());
+                log.warn("⚠️  Keep-alive ping returned non-OK status ❌ → HTTP {} in {} ms [{}]",
+                        response.statusCode(), elapsed, healthRequest.uri());
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            log.warn("🛑 Keep-alive ping INTERRUPTED ⏸️  [{}]", healthRequest.uri());
         } catch (IOException exception) {
-            log.warn("Echaris keep-alive ping failed: {}", exception.getClass().getSimpleName());
+            long elapsed = System.currentTimeMillis() - start;
+            log.error("💥 Keep-alive ping FAILED ❌ → {} after {} ms [{}]",
+                    exception.getClass().getSimpleName(), elapsed, healthRequest.uri());
         }
     }
 }
