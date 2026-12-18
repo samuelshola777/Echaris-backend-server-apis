@@ -42,7 +42,7 @@ public class KeepRenderAwakeService {
                 .build();
     }
 
-    @Scheduled(initialDelay = 5_000, fixedRate = 15 * 60 * 1_000)
+    @Scheduled(initialDelay = 5_000, fixedRate = 13 * 60 * 1_000)
     public void pingRenderHealthEndpoint() {
         if (healthRequest == null) {
             return;
