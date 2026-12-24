@@ -1,19 +1,13 @@
 package com.echaris.api.utils.appsecurity;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 @Component
 public class DefaultRouteValidator {
-
-    private static final Logger log = LoggerFactory.getLogger(DefaultRouteValidator.class);
 
     // ------------------------------------------------------------------
     // Helpers
@@ -23,34 +17,9 @@ public class DefaultRouteValidator {
         return Pattern.compile("^" + Pattern.quote(prefix) + "(?:/.*)?$");
     }
 
-    private static List<Pattern> routes(String... prefixes) {
-        return Arrays.stream(prefixes).distinct().map(DefaultRouteValidator::route).toList();
-    }
-
     private static boolean under(String uri, String prefix) {
         return uri.equals(prefix) || uri.startsWith(prefix + "/");
     }
-
-    // ------------------------------------------------------------------
-    // ADMIN endpoints
-    // ------------------------------------------------------------------
-
-    public static final List<Pattern> ADMIN_ENDPOINTS = routes(
-            "/api/v1/commitments/private/admin",
-            "/api/v1/user-payments/private/admin",
-            "/api/v1/marketplace/private/admin",
-            "/api/v1/notifications/private",
-            "/api/v1/product/private",
-            "/api/v1/admin/private",
-            "/api/v1/account-details/private/admin",
-            "/api/v1/addresses/private",
-            "/api/v1/customer/private/admin",
-            "/api/v1/vendor/private/admin",
-            "/api/v1/files/private",
-            "/api/v1/dashboard/private",
-            "/api/v1/dashboard/private/admin",
-            "/api/v1/dashboard"
-    );
 
     // ------------------------------------------------------------------
     // Shared / prefixed route patterns
@@ -59,12 +28,6 @@ public class DefaultRouteValidator {
     private static final Pattern PRODUCT_CATALOG   = route("/api/v1/product/private/catalog");
     private static final Pattern PRIVATE_ADDRESSES = route("/api/v1/addresses/private");
     private static final Pattern PRIVATE_CART      = route("/api/v1/cart/private");
-    private static final Pattern PRIVATE_MARKETPLACE = route("/api/v1/marketplace/private");
-    private static final Pattern ADMIN_MARKETPLACE   = route("/api/v1/marketplace/private/admin");
-
-    public DefaultRouteValidator() {
-        log.info("[DRV-INIT] Admin patterns={}", ADMIN_ENDPOINTS.size());
-    }
 
     // ------------------------------------------------------------------
     // CUSTOMER endpoints
@@ -106,11 +69,5 @@ public class DefaultRouteValidator {
     // ADMIN gate
     // ------------------------------------------------------------------
 
-    public Predicate<HttpServletRequest> isAdminSecured = req ->
-            matches(req, ADMIN_ENDPOINTS);
-
-    private boolean matches(HttpServletRequest request, List<Pattern> patterns) {
-        String uri = request.getRequestURI();
-        return patterns.stream().anyMatch(p -> p.matcher(uri).matches());
-    }
+    public final Predicate<HttpServletRequest> isAdminSecured = request -> true;
 }

@@ -63,14 +63,12 @@ public class AdminController {
 
 
     @GetMapping("/private/me")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<AdminResponse> getCurrentAdminProfile() {
         return ResponseEntity.ok(adminService.getCurrentAdminProfile());
     }
 
     @PostMapping("/private")
 
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<AdminResponse> createAdmin(
             @Valid @RequestBody AdminCreateRequest request
     ) {
@@ -80,7 +78,7 @@ public class AdminController {
     }
 
     @GetMapping("/private")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+
     public ResponseEntity<List<AdminResponse>> getAdmins() {
         return ResponseEntity.ok(adminService.getAdmins());
     }
@@ -93,7 +91,6 @@ public class AdminController {
     }
 
     @PutMapping("/private/{adminId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<AdminResponse> updateAdmin(
             @PathVariable("adminId") String adminId,
             @Valid @RequestBody AdminUpdateRequest request
@@ -104,7 +101,7 @@ public class AdminController {
     }
 
     @PatchMapping("/private/{adminId}/activate")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+
     public ResponseEntity<AdminResponse> activateAdmin(
             @PathVariable("adminId") String adminId
     ) {
@@ -112,7 +109,6 @@ public class AdminController {
     }
 
     @PatchMapping("/private/{adminId}/deactivate")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<AdminResponse> deactivateAdmin(
             @PathVariable("adminId") String adminId
     ) {
@@ -120,7 +116,6 @@ public class AdminController {
     }
 
     @DeleteMapping("/private/{adminId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Void> deleteAdmin(
             @PathVariable("adminId") String adminId
     ) {
@@ -129,31 +124,27 @@ public class AdminController {
     }
 
     @GetMapping("/private/count")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Long> countAllAdmins() {
         return ResponseEntity.ok(adminService.countAllAdmins());
     }
 
     @GetMapping("/private/count/active")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+
     public ResponseEntity<Long> countActiveAdmins() {
         return ResponseEntity.ok(adminService.countActiveAdmins());
     }
 
     @GetMapping("/private/count/inactive")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Long> countInactiveAdmins() {
         return ResponseEntity.ok(adminService.countInactiveAdmins());
     }
 
     @PatchMapping("/private/profile")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<AdminResponse> updateProfile(@Valid @RequestBody AdminUpdateRequest request) {
         return new ApiResponse<>(true, "Profile updated", adminService.updateMyProfile(request));
     }
 
     @PatchMapping("/private/change-password")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request) {
         adminService.changeMyPassword(request);
         return new ApiResponse<>(true, "Password changed. Sign in again", null);
@@ -161,7 +152,6 @@ public class AdminController {
 
 
     @GetMapping("/private/portal/admins")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<PaginatedData> adminPage(@RequestParam(defaultValue = "1") int page,
                                                 @RequestParam(defaultValue = "20") int size) {
         return new ApiResponse<>(true, "Administrators retrieved", adminService.getAdminPage(page, size));

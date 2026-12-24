@@ -65,8 +65,6 @@ public class AdminService {
 
     @Transactional
     public AdminResponse createAdmin(AdminCreateRequest request) {
-        requireSuperAdmin();
-
         String actorUserId = getCurrentAdminProfile().userId();
 
         validateCreateRequest(request);
@@ -136,13 +134,13 @@ public class AdminService {
     }
 
     public List<AdminResponse> getAdmins() {
-        requireSuperAdmin();
+        getCurrentAdminProfile();
 
         return adminRepository.findAllByDeleted(false).stream().map(admin -> mapToResponse(admin, userService.getAdminUserByIdFromAdminModule(admin.getUserId()))).toList();
     }
 
     public AdminResponse getAdminById(String adminId) {
-        requireSuperAdmin();
+        getCurrentAdminProfile();
 
         Admin admin = findAdminById(adminId);
 
@@ -165,7 +163,6 @@ public class AdminService {
         AdminResponse actor = getCurrentAdminProfile();
 
         if (!actor.adminId().equals(adminId)) {
-            requireSuperAdmin();
             requireManageable(admin);
         }
 
@@ -193,8 +190,6 @@ public class AdminService {
 
     @Transactional
     public AdminResponse activateAdmin(String adminId) {
-        requireSuperAdmin();
-
         String actorUserId = getCurrentAdminProfile().userId();
 
         Admin admin = findAdminById(adminId);
@@ -219,8 +214,6 @@ public class AdminService {
 
     @Transactional
     public AdminResponse deactivateAdmin(String adminId) {
-        requireSuperAdmin();
-
         String actorUserId = getCurrentAdminProfile().userId();
 
         Admin admin = findAdminById(adminId);
@@ -245,8 +238,6 @@ public class AdminService {
 
     @Transactional
     public void deleteAdmin(String adminId) {
-        requireSuperAdmin();
-
         String actorUserId = getCurrentAdminProfile().userId();
 
         Admin admin = findAdminById(adminId);
@@ -445,12 +436,6 @@ public class AdminService {
         return value == null || value.trim().isEmpty();
     }
 
-    public void requireSuperAdmin() {
-        if (!getCurrentAdminProfile().superAdmin()) {
-            throw new UnauthorizedException("Super admin access is required");
-        }
-    }
-
     private void requireManageable(Admin target) {
         if (target.isSuperAdmin() || target.getId().equals(getCurrentAdminProfile().adminId())) {
             throw new InvalidOperationException("Cannot manage your own access or a super admin through this endpoint");
@@ -508,7 +493,7 @@ public class AdminService {
     }
 
     public PaginatedData getAdminPage(int page, int size) {
-        requireSuperAdmin();
+        getCurrentAdminProfile();
 
         PaginatedData result = paginationService.paginate(new Query(Criteria.where("deleted").is(false)), Admin.class, page, size, "createdAt", "DESC", Set.of("createdAt"));
 
