@@ -134,8 +134,10 @@ public class CommitmentService {
     }
 
     private User customerUser() {
-        User user = currentUser();
+        return requireCustomer(currentUser());
+    }
 
+    private User requireCustomer(User user) {
         if (user.getUserType() != UserType.CUSTOMER) {
             throw new UnauthorizedException("Customer access is required");
         }
@@ -182,7 +184,11 @@ public class CommitmentService {
 
 
     public Commitment get(String id) {
-        return owned(id, customerUser().getId());
+        User user = currentUser();
+        if (user.getUserType() == UserType.ADMIN) {
+            return byId(id);
+        }
+        return owned(id, requireCustomer(user).getId());
     }
 
     public PaginatedData list(int page, int size) {
